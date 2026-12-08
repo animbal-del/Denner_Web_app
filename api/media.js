@@ -23,8 +23,8 @@ function snapWidth(raw) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'GET') {
-    return res.status(405).setHeader('Allow', 'GET').end();
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return res.status(405).setHeader('Allow', 'GET, HEAD').end();
   }
 
   const rawPath = req.query.path;
@@ -38,6 +38,8 @@ export default async function handler(req, res) {
   }
 
   const width = req.query.w ? snapWidth(req.query.w) : null;
+  // format=jpeg: link previews (WhatsApp etc.) don't reliably show WebP.
+  const asJpeg = req.query.format === 'jpeg';
   const quality = req.query.q ? Math.min(Math.max(parseInt(req.query.q, 10), 10), 100) : 75;
 
   try {
@@ -77,15 +79,15 @@ export default async function handler(req, res) {
 
     const CACHE = 'public, s-maxage=604800, max-age=86400, stale-while-revalidate=2592000';
 
-    if (width && isResizableImage) {
+    if ((width || asJpeg) && isResizableImage) {
       try {
-        const resized = await sharp(body, { limitInputPixels: 24000000, failOn: 'truncated' })
-          .resize(width, null, { withoutEnlargement: true })
-          .webp({ quality })
-          .toBuffer();
+        let img = sharp(body, { limitInputPixels: 24000000, failOn: 'truncated' });
+        if (width) img = img.resize(width, null, { withoutEnlargement: true });
+        const outType = asJpeg ? 'image/jpeg' : 'image/webp';
+        const resized = await (asJpeg ? img.flatten({ background: '#ffffff' }).jpeg({ quality: 80, mozjpeg: true }) : img.webp({ quality })).toBuffer();
 
-        log({ event: 'media_serve', path: storagePath, type: 'image/webp', bytes: resized.length, w: width, resized: true });
-        res.setHeader('Content-Type', 'image/webp');
+        log({ event: 'media_serve', path: storagePath, type: outType, bytes: resized.length, w: width, resized: true });
+        res.setHeader('Content-Type', outType);
         res.setHeader('Cache-Control', CACHE);
         res.setHeader('Vary', 'Accept-Encoding');
         return res.status(200).send(resized);

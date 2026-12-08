@@ -72,10 +72,15 @@ export default async function handler(req, res) {
       // ── Step 2: fetch flat data + cover media IN PARALLEL ──
       // Previously 2-3 sequential round trips; now 1 parallel round trip
       const [flatRes, mediaRes] = await Promise.all([
+        // Read-only lookup on inventory_flats (not public_listings) so a link to
+        // a live flat that has aged off the website still gets its own preview.
+        // This only SELECTs: it never touches updated_at, so it can't put an
+        // old flat back on the website.
         supabase
-          .from('public_listings')
-          .select('id, society_name, locality, city, bhk, property_type, furnishing_status, sq_ft, cover_image_url, description')
+          .from('inventory_flats')
+          .select('id, society_name, locality, city, bhk, property_type, furnishing_status, sq_ft, cover_image_url, description, monthly_rent')
           .eq('id', flatId)
+          .eq('listing_status', 'live')
           .maybeSingle(),
         supabase
           .from('inventory_flat_media')
@@ -114,7 +119,7 @@ export default async function handler(req, res) {
     : 'Browse verified rental properties on Denner.';
 
   const image = coverPath
-    ? `${siteUrl}/api/media?path=${encodeURIComponent(coverPath)}`
+    ? `${siteUrl}/api/media?path=${encodeURIComponent(coverPath)}&w=1280&format=jpeg`
     : `${siteUrl}/og-default.png`;
 
   // Structured data (JSON-LD). For a resolved property emit a RealEstateListing
@@ -179,8 +184,7 @@ export default async function handler(req, res) {
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
   <meta property="og:image" content="${escapeHtml(image)}" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+  <meta property="og:image:type" content="${coverPath ? 'image/jpeg' : 'image/png'}" />
   <meta property="og:url" content="${escapeHtml(propertyUrl)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(title)}" />
