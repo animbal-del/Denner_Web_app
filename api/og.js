@@ -125,17 +125,6 @@ export default async function handler(req, res) {
   // Structured data (JSON-LD). For a resolved property emit a RealEstateListing
   // with offer/address; otherwise a generic Organization block. JSON-LD is data,
   // not executable script, so it is allowed under the site's strict CSP.
-  // Warm the preview photo before answering. Making the JPEG takes ~2-3 s the
-  // first time, and WhatsApp gives up on slow preview images. By the time
-  // WhatsApp asks for the photo it is already in the CDN cache (<0.1 s).
-  if (coverPath) {
-    try {
-      await fetch(image, { signal: AbortSignal.timeout(6000) }).then((r) => r.arrayBuffer());
-    } catch {
-      // never block the page on the warm-up
-    }
-  }
-
   let jsonLd;
   if (property) {
     const listingName = [property.society_name, property.bhk, property.locality]
