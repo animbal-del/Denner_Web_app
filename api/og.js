@@ -119,7 +119,7 @@ export default async function handler(req, res) {
     : 'Browse verified rental properties on Denner.';
 
   const image = coverPath
-    ? `${siteUrl}/api/media?path=${encodeURIComponent(coverPath)}&w=960&format=jpeg`
+    ? `${siteUrl}/api/media?path=${encodeURIComponent(coverPath)}&og=1`
     : `${siteUrl}/og-default.png`;
 
   // Structured data (JSON-LD). For a resolved property emit a RealEstateListing
@@ -185,29 +185,41 @@ export default async function handler(req, res) {
   <meta property="og:description" content="${escapeHtml(description)}" />
   <meta property="og:image" content="${escapeHtml(image)}" />
   <meta property="og:image:type" content="${coverPath ? 'image/jpeg' : 'image/png'}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <meta property="og:url" content="${escapeHtml(`${siteUrl}/og/${shareCode}`)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(title)}" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(image)}" />
   <script type="application/ld+json">${jsonLdScript}</script>
-  <meta http-equiv="refresh" content="0; url=${escapeHtml(propertyUrl)}" />
 </head>
 <body>
   <p>Redirecting to <a href="${escapeHtml(propertyUrl)}">${escapeHtml(title)}</a>…</p>
 </body>
 </html>`;
 
-  // Public preview data: let WhatsApp Web (which builds previews in the
-  // browser) read it cross-origin.
+  // Public preview data; harmless to allow cross-origin reads.
   res.setHeader('Access-Control-Allow-Origin', '*');
+  // People get a plain redirect to the flat page. Preview readers (WhatsApp,
+  // Facebook, ...) get the tags with NO redirect: Meta follows meta-refresh
+  // to the SPA page and then shows the generic site preview instead.
+  // Not CDN-cached, because the answer depends on the User-Agent.
+  const ua = String(req.headers['user-agent'] || '');
+  const isPreviewBot = /whatsapp|facebookexternalhit|facebot|meta-externalagent|twitterbot|telegrambot|slackbot|linkedinbot|discordbot|skypeuripreview|pinterest|googlebot|bingbot|applebot|embedly|iframely|redditbot|vkshare|quora link preview|preview|bot|crawler|spider/i.test(ua);
+  if (!isPreviewBot) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Location', propertyUrl);
+    res.status(302).end();
+    return;
+  }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   if (property) {
     // 24h CDN cache, serve stale for 7 days while revalidating in background
-    res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', 'private, max-age=0');
   } else {
     // generic/fallback OG (e.g. transient DB error): short cache only
-    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
+    res.setHeader('Cache-Control', 'private, max-age=0');
   }
   res.status(200).send(html);
 }

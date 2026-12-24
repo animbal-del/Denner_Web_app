@@ -27,8 +27,7 @@ export default async function handler(req, res) {
     return res.status(405).setHeader('Allow', 'GET, HEAD').end();
   }
 
-  // Public preview data: let WhatsApp Web (which builds previews in the
-  // browser) read it cross-origin.
+  // Public preview data; harmless to allow cross-origin reads.
   res.setHeader('Access-Control-Allow-Origin', '*');
   const rawPath = req.query.path;
   if (!rawPath || typeof rawPath !== 'string') {
@@ -42,7 +41,9 @@ export default async function handler(req, res) {
 
   const width = req.query.w ? snapWidth(req.query.w) : null;
   // format=jpeg: link previews (WhatsApp etc.) don't reliably show WebP.
-  const asJpeg = req.query.format === 'jpeg';
+  // og=1: link-preview photo, 1200x630 JPEG crop (size declared in the OG tags).
+  const ogCrop = req.query.og === '1';
+  const asJpeg = ogCrop || req.query.format === 'jpeg';
   const quality = req.query.q ? Math.min(Math.max(parseInt(req.query.q, 10), 10), 100) : 75;
 
   try {
@@ -85,7 +86,8 @@ export default async function handler(req, res) {
     if ((width || asJpeg) && isResizableImage) {
       try {
         let img = sharp(body, { limitInputPixels: 24000000, failOn: 'truncated' });
-        if (width) img = img.resize(width, null, { withoutEnlargement: true });
+        if (ogCrop) img = img.rotate().resize(1200, 630, { fit: 'cover', position: 'attention' });
+        else if (width) img = img.resize(width, null, { withoutEnlargement: true });
         const outType = asJpeg ? 'image/jpeg' : 'image/webp';
         const resized = await (asJpeg ? img.flatten({ background: '#ffffff' }).jpeg({ quality: 80, mozjpeg: true }) : img.webp({ quality })).toBuffer();
 
