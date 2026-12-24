@@ -27,6 +27,9 @@ export default async function handler(req, res) {
     return res.status(405).setHeader('Allow', 'GET, HEAD').end();
   }
 
+  // Public preview data: let WhatsApp Web (which builds previews in the
+  // browser) read it cross-origin.
+  res.setHeader('Access-Control-Allow-Origin', '*');
   const rawPath = req.query.path;
   if (!rawPath || typeof rawPath !== 'string') {
     return res.status(400).end('Missing path');

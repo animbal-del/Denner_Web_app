@@ -198,6 +198,9 @@ export default async function handler(req, res) {
 </body>
 </html>`;
 
+  // Public preview data: let WhatsApp Web (which builds previews in the
+  // browser) read it cross-origin.
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   if (property) {
     // 24h CDN cache, serve stale for 7 days while revalidating in background
